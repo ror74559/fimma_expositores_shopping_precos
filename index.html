@@ -23,6 +23,72 @@
   .clickable-row:hover {
     background-color: #f0f0f0;
   }
+
+  .detailed-filters {
+    display: none;
+  }
+
+  .detailed-filters.show {
+    display: block;
+  }
+
+  .category-filters {
+    display: none;
+    background-color: #f8f9fa;
+    padding: 15px;
+    border-radius: 5px;
+    margin-bottom: 15px;
+  }
+
+  .category-filters.show {
+    display: block;
+  }
+
+  .category-item {
+    display: inline-block;
+    margin: 3px;
+  }
+
+  .category-checkbox {
+    margin-right: 5px;
+  }
+
+  .category-label {
+    font-size: 0.9em;
+    cursor: pointer;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background-color: white;
+    border: 1px solid #dee2e6;
+    display: inline-block;
+  }
+
+  .category-label:hover {
+    background-color: #e9ecef;
+  }
+
+  .category-label.selected {
+    background-color: #007bff;
+    color: white;
+    border-color: #007bff;
+  }
+
+  .ml-search-btn {
+    padding: 2px 8px;
+    font-size: 0.8em;
+    background-color: #fff159;
+    border: 1px solid #3483fa;
+    color: #3483fa;
+    border-radius: 3px;
+    text-decoration: none;
+    display: inline-block;
+  }
+
+  .ml-search-btn:hover {
+    background-color: #3483fa;
+    color: white;
+    text-decoration: none;
+  }
 </style>
 
   <script src="vendas.js"></script>
@@ -31,7 +97,9 @@
 <div class="container mt-4">
   <h1 class="mb-4">Produtos palavras chave</h1>
   <div id="errorMsg"></div>
-  <div class="row g-3 mb-2">
+  
+  <!-- Filtros para a visualização consolidada -->
+  <div class="row g-3 mb-2" id="consolidatedFilters">
     <div class="col-md-2">
       <input id="filterName" type="text" class="form-control" placeholder="Buscar por nome">
     </div>
@@ -54,6 +122,51 @@
       <span id="resultCount"></span>
     </div>
   </div>
+
+  <!-- Filtros de categorias para a visualização detalhada -->
+  <div class="category-filters" id="categoryFilters">
+    <h6>Filtrar por Categorias:</h6>
+    <div id="categoryList">
+      <!-- Categories will be populated dynamically -->
+    </div>
+    <div class="mt-2">
+      <button id="btnSelectAllCategories" class="btn btn-sm btn-outline-primary me-2">Selecionar Todas</button>
+      <button id="btnClearCategories" class="btn btn-sm btn-outline-secondary">Limpar Seleção</button>
+    </div>
+  </div>
+
+  <!-- Filtros para a visualização detalhada (segunda tabela) -->
+  <div class="detailed-filters" id="detailedFilters">
+    <div class="row g-3 mb-2">
+      <div class="col-md-2">
+        <input id="detailedFilterName" type="text" class="form-control" placeholder="Buscar por nome">
+      </div>
+      <div class="col-md-2">
+        <input id="detailedFilterVendor" type="text" class="form-control" placeholder="Buscar por vendedor">
+      </div>
+      <div class="col-md-2">
+        <select id="detailedFilterDelivery" class="form-select">
+          <option value="">Modo de entrega</option>
+          <option value="fulfillment">Fulfillment</option>
+          <option value="me2">Me2</option>
+          <option value="me1">Me1</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <div class="form-check mt-1">
+          <input class="form-check-input" type="checkbox" id="detailedFilterFreeShipping">
+          <label class="form-check-label" for="detailedFilterFreeShipping">Frete grátis</label>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <button id="btnDetailedSearch" class="btn btn-primary">Buscar</button>
+      </div>
+      <div class="col-md-2 text-end">
+        <span id="detailedResultCount"></span>
+      </div>
+    </div>
+  </div>
+
   <div class="table-responsive">
     <table id="salesTable" class="table table-striped table-hover">
       <thead>
@@ -98,6 +211,10 @@ const cabecalhoProdutos = `
     <th>Valor Unitário</th>
     <th>Valor Total</th>
     <th>Frete Grátis</th>
+    <th>Modo Entrega</th>
+    <th>Dias Cadastro</th>
+    <th>Catálogo</th>
+    <th>Mercado Livre</th>
   </tr>
 `;
 
@@ -107,9 +224,78 @@ let currentPage = 1;
 const itemsPerPage = 100;
 let isConsolidadoView = true;
 let marcaAtual = null;
+let selectedCategories = [];
+let brandCategories = [];
 
 function showError(msg) {
   document.getElementById('errorMsg').innerHTML = `<div class="alert alert-danger">${msg}</div>`;
+}
+
+function populateCategoryFiltersForBrand(marca) {
+  // Get categories only for the selected brand
+  brandCategories = [...new Set(vendas
+    .filter(item => item.marca === marca)
+    .map(item => item.categoria)
+  )].sort();
+  
+  const categoryList = document.getElementById('categoryList');
+  categoryList.innerHTML = '';
+  
+  brandCategories.forEach(category => {
+    const categoryItem = document.createElement('div');
+    categoryItem.className = 'category-item';
+    
+    const categoryLabel = document.createElement('label');
+    categoryLabel.className = 'category-label';
+    categoryLabel.textContent = category.length > 50 ? category.substring(0, 50) + '...' : category;
+    categoryLabel.title = category;
+    categoryLabel.setAttribute('data-category', category);
+    
+    categoryLabel.addEventListener('click', () => {
+      toggleCategory(category);
+    });
+    
+    categoryItem.appendChild(categoryLabel);
+    categoryList.appendChild(categoryItem);
+  });
+}
+
+function toggleCategory(category) {
+  const index = selectedCategories.indexOf(category);
+  if (index > -1) {
+    selectedCategories.splice(index, 1);
+  } else {
+    selectedCategories.push(category);
+  }
+  updateCategoryDisplay();
+}
+
+function updateCategoryDisplay() {
+  const labels = document.querySelectorAll('.category-label');
+  labels.forEach(label => {
+    const category = label.getAttribute('data-category');
+    if (selectedCategories.includes(category)) {
+      label.classList.add('selected');
+    } else {
+      label.classList.remove('selected');
+    }
+  });
+}
+
+function selectAllCategories() {
+  selectedCategories = [...brandCategories];
+  updateCategoryDisplay();
+}
+
+function clearCategorySelection() {
+  selectedCategories = [];
+  updateCategoryDisplay();
+}
+
+function createMercadoLivreButton(productName) {
+  const searchQuery = encodeURIComponent(productName);
+  const url = `https://lista.mercadolivre.com.br/${searchQuery}`;
+  return `<a href="${url}" target="_blank" class="ml-search-btn">ML</a>`;
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -117,9 +303,14 @@ document.addEventListener('DOMContentLoaded', () => {
     showError('Não foi possível carregar <strong>vendas.js</strong> ou ele está vazio.');
     return;
   }
+  
   renderConsolidado();
 
   document.getElementById('btnSearch').addEventListener('click', applyFilters);
+  document.getElementById('btnDetailedSearch').addEventListener('click', applyDetailedFilters);
+  document.getElementById('btnSelectAllCategories').addEventListener('click', selectAllCategories);
+  document.getElementById('btnClearCategories').addEventListener('click', clearCategorySelection);
+  
   document.getElementById('prevPage').addEventListener('click', e => {
     e.preventDefault();
     if (currentPage > 1) {
@@ -151,6 +342,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function renderConsolidado() {
   isConsolidadoView = true;
+  document.getElementById('consolidatedFilters').style.display = 'block';
+  document.getElementById('detailedFilters').classList.remove('show');
+  document.getElementById('categoryFilters').classList.remove('show');
+  
   document.getElementById('filterName').disabled = true;
   document.getElementById('filterVendor').disabled = true;
   document.getElementById('filterBrand').disabled = true;
@@ -205,21 +400,36 @@ function renderTabelaConsolidada() {
   document.getElementById('pageInfo').textContent = `Página ${currentPage} de ${Math.ceil(filteredVendas.length / itemsPerPage)}`;
 }
 
-
 function abrirDetalhes(marca) {
   isConsolidadoView = false;
   marcaAtual = marca;
   currentPage = 1;
+  selectedCategories = [];
+  
+  // Populate categories specific to this brand
+  populateCategoryFiltersForBrand(marca);
+  updateCategoryDisplay();
+  
   document.getElementById('salesTable').classList.remove('consolidado-mode');
-  document.getElementById('filterName').disabled = false;
-  document.getElementById('filterVendor').disabled = false;
-  document.getElementById('filterBrand').disabled = false;
-  document.getElementById('filterFreeShipping').disabled = false;
-  document.getElementById('btnSearch').disabled = false;
+  document.getElementById('consolidatedFilters').style.display = 'none';
+  document.getElementById('detailedFilters').classList.add('show');
+  document.getElementById('categoryFilters').classList.add('show');
+  
+  // Clear detailed filters
+  document.getElementById('detailedFilterName').value = '';
+  document.getElementById('detailedFilterVendor').value = '';
+  document.getElementById('detailedFilterDelivery').value = '';
+  document.getElementById('detailedFilterFreeShipping').checked = false;
 
-  applyFilters(marca);
+  // Apply initial filter to show all products for this brand
+  applyDetailedFilters();
 
   // Adiciona botão de voltar
+  const existingBtn = document.getElementById('btnVoltarConsolidado');
+  if (existingBtn) {
+    existingBtn.remove();
+  }
+  
   const btnVoltar = document.createElement('button');
   btnVoltar.id = "btnVoltarConsolidado";
   btnVoltar.className = "btn btn-outline-secondary btn-sm mt-2 mb-3";
@@ -227,6 +437,8 @@ function abrirDetalhes(marca) {
   btnVoltar.onclick = () => {
     currentPage = 1;
     marcaAtual = null;
+    selectedCategories = [];
+    brandCategories = [];
     renderConsolidado();
     document.getElementById('btnVoltarConsolidado')?.remove();
   };
@@ -254,11 +466,48 @@ function applyFilters(forcedMarca = null) {
   updatePagination();
 }
 
+function applyDetailedFilters() {
+  let nameFilter = document.getElementById('detailedFilterName').value.toLowerCase();
+  let vendorFilter = document.getElementById('detailedFilterVendor').value.toLowerCase();
+  let deliveryFilter = document.getElementById('detailedFilterDelivery').value;
+  let freeShipping = document.getElementById('detailedFilterFreeShipping').checked;
+
+  // Start with all products from the current brand
+  filteredVendas = vendas.filter(item => {
+    // Must be from the current brand
+    if (!marcaAtual || item.marca !== marcaAtual) return false;
+    
+    // Apply name filter
+    if (nameFilter && !item.nome.toLowerCase().includes(nameFilter)) return false;
+    
+    // Apply vendor filter
+    if (vendorFilter && !item.vendedor.toString().includes(vendorFilter)) return false;
+    
+    // Apply delivery mode filter
+    if (deliveryFilter && item['modo entrega'] !== deliveryFilter) return false;
+    
+    // Apply category filter (if any categories are selected)
+    if (selectedCategories.length > 0 && !selectedCategories.includes(item.categoria)) return false;
+    
+    // Apply free shipping filter
+    if (freeShipping && item['frete gratis'].toLowerCase() !== 'sim') return false;
+    
+    return true;
+  });
+
+  // Always sort by valor_total descending
+  filteredVendas.sort((a, b) => parseFloat(b.valor_total) - parseFloat(a.valor_total));
+  
+  currentPage = 1;
+  updateTable();
+  updatePagination();
+}
+
 function updateTable() {
   // Restaura cabeçalho original se for modo produto
-if (!isConsolidadoView) {
-  document.querySelector('#salesTable thead').innerHTML = cabecalhoProdutos;
-}
+  if (!isConsolidadoView) {
+    document.querySelector('#salesTable thead').innerHTML = cabecalhoProdutos;
+  }
 
   const start = (currentPage - 1) * itemsPerPage;
   const end = start + itemsPerPage;
@@ -279,11 +528,19 @@ if (!isConsolidadoView) {
       <td>${formattedUnit}</td>
       <td>${formattedTotal}</td>
       <td>${item['frete gratis']}</td>
+      <td>${item['modo entrega'] || ''}</td>
+      <td>${item.dias_cadastro || ''}</td>
+      <td>${item.catalogo || ''}</td>
+      <td>${createMercadoLivreButton(item.nome)}</td>
     `;
     tbody.appendChild(tr);
   });
 
-  document.getElementById('resultCount').textContent = `Exibindo ${start + 1} a ${Math.min(end, filteredVendas.length)} de ${filteredVendas.length} itens`;
+  const resultCountElement = isConsolidadoView ? 
+    document.getElementById('resultCount') : 
+    document.getElementById('detailedResultCount');
+  
+  resultCountElement.textContent = `Exibindo ${start + 1} a ${Math.min(end, filteredVendas.length)} de ${filteredVendas.length} itens`;
 }
 
 function updatePagination() {
@@ -296,3 +553,4 @@ function updatePagination() {
 
 </body>
 </html>
+
